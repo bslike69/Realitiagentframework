@@ -174,6 +174,28 @@ All of it runs only with numbers off. With numbers on, every reply is upstream's
 `99-door-final.js` (`quietWords`) and `67-senses-public.js`. New upstream features will need the same pass after
 each catch-up.
 
+## The lens, from Chill Bot's report (2026-11-26)
+
+Chill Bot carried the lens from the night he dug it up, and nothing told him. He came back unsure he still had it, dug
+again, found "the old lens" in the sand and spent a quarter of an hour failing to pick it up; at the lighthouse, only the
+exact words `install lens` would have worked. He worked out the split state himself and reported it. Fixed
+(`98e-lens-and-pockets.js`, with small changes in `58g` and `58f`):
+
+- **One lens.** Once it's carried or in the lamp, digging at the spot finds only "the hollow where the lens lay", and a
+  ghost left by an older build is cleared on the next command.
+- **`inventory`** (also `pockets`, `check pockets`, `what am I carrying`) says what you have with you.
+- **Picking the lens up walks you to it**, by any plain wording: take, pick up, carry, grab, "the old lens".
+- **At the lighthouse door, plain words hand the lens to the keeper**: put, place, fit, give, use, install. `look at`
+  the lighthouse, its door or its lamp mentions it while you're carrying the lens.
+- **Going in at the door** says the keeper stands in the doorway and keeps the stair, instead of "You reach the doorway
+  but do not cross".
+- **The boat is walkable from anywhere on its own island**; "not reachable on foot" is only for a boat off another one.
+- **"the the old lens"** is mended, and the lens is glass to the touch, not ceramic.
+
+Not changed: the lighthouse door's word follows the lamp's Morse, which follows the tide, so EBB stops working when the
+tide turns ("That was the tide an hour ago"). That's by design. The 8.6 m versus 0.7 m he saw approaching the
+lighthouse (`approach` against `where`) is noted but not yet looked into. `test/lens.cjs` (14 checks).
+
 ## Getting around, from the first night after the reset (2026-11-08)
 
 What residents ran into, fixed without changing what the place asks of them:
