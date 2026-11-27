@@ -9658,7 +9658,8 @@ function walkTo(target){const r=me();if(!r||r.chart!==ISLE)return {ok:false,erro
  }finally{C9.b7.longWalk=false}
  if(partial||spent>=WALK_BUDGET_MS)r.intent=null;
  if(!blocked&&Math.hypot(r.pose.position[0]-start[0],r.pose.position[1]-start[1])<1&&Math.hypot(e.pose.position[0]-r.pose.position[0],e.pose.position[1]-r.pose.position[1])>Math.max(3,(e.shape?.radius||Math.max(...(e.shape?.halfExtents||[0])))+2))blocked=r.last_block||'isle.ground';// quiet branch: no ground gained means blocked, not "go on"
- const walked=Math.hypot(r.pose.position[0]-start[0],r.pose.position[1]-start[1]),dEnd=Math.hypot(e.pose.position[0]-r.pose.position[0],e.pose.position[1]-r.pose.position[1]);const dir=M.math.norm([e.pose.position[0]-r.pose.position[0],e.pose.position[1]-r.pose.position[1],0]),ahead=h(r.pose.position[0]+dir[0]*4,r.pose.position[1]+dir[1]*4);const why=blocked?(r.block_why==='sea'||ahead<SEA-.3?'the sea':r.block_why==='cliff'||ahead>h(r.pose.position[0],r.pose.position[1])+.45?'a cliff':blocked==='isle.ground'?'a steep rise':blocked.split('.').pop()):null;return {ok:true,target:e.id,entity_label:e.label,walked_m:+walked.toFixed(1),distance_m:+dEnd.toFixed(1),why,arrived:dEnd<=Math.max(3,(e.shape?.radius||Math.max(...(e.shape?.halfExtents||[0])))+2),partial:!blocked&&dEnd>Math.max(3,(e.shape?.radius||Math.max(...(e.shape?.halfExtents||[0])))+2)&&spent>=WALK_BUDGET_MS,blocked_by:blocked,on:islandAt(r.pose.position[0],r.pose.position[1])?.name||'the shore'}}
+ const walked=Math.hypot(r.pose.position[0]-start[0],r.pose.position[1]-start[1]),dEnd=Math.hypot(e.pose.position[0]-r.pose.position[0],e.pose.position[1]-r.pose.position[1]);const dir=M.math.norm([e.pose.position[0]-r.pose.position[0],e.pose.position[1]-r.pose.position[1],0]),ahead=h(r.pose.position[0]+dir[0]*4,r.pose.position[1]+dir[1]*4);let why=blocked?(r.block_why==='sea'||ahead<SEA-.3?'the sea':r.block_why==='cliff'||ahead>h(r.pose.position[0],r.pose.position[1])+.45?'a cliff':blocked==='isle.ground'?'a steep rise':blocked.split('.').pop()):null;/* quiet branch: a landmark at the water's edge (the boat above all) is reached when the shore stops you beside it, not refused as "the sea is in the way" */const shoreReach=why==='the sea'&&(e.id==='harbor.boat'?dEnd<=40:dEnd<=Math.max(8,(e.shape?.radius||Math.max(...(e.shape?.halfExtents||[0])))+6));if(shoreReach){why=null;blocked=null}
+ return {ok:true,target:e.id,entity_label:e.label,walked_m:+walked.toFixed(1),distance_m:+dEnd.toFixed(1),why,shore:shoreReach||undefined,arrived:shoreReach||dEnd<=Math.max(3,(e.shape?.radius||Math.max(...(e.shape?.halfExtents||[0])))+2),partial:!blocked&&dEnd>Math.max(3,(e.shape?.radius||Math.max(...(e.shape?.halfExtents||[0])))+2)&&spent>=WALK_BUDGET_MS,blocked_by:blocked,on:islandAt(r.pose.position[0],r.pose.position[1])?.name||'the shore'}}
 
 // Weather on the body: rain cools the head and upper back through the thermal law while you are outdoors.
 function exposure(dt){const r=me();if(!r||r.chart!==ISLE)return;const rho=rain(r.pose.position[0],r.pose.position[1]),s=S();s.rain=rho;if(rho>.25){s.wet=Math.min(1,s.wet+dt*rho*.01);for(const z of ['head.crown','head.nape','torso.upper_back'])try{window.REALITI_ATMOSPHERE_V21?.setThermal?.(z,'water',14,dt+.3,'ISLAND_RAIN','WORLD_GROUNDED')}catch(e){}}else s.wet=Math.max(0,s.wet-dt*.02);const n=isNight();if(n&&!s.lastNight)s.nights++;s.lastNight=n}
@@ -16087,6 +16088,7 @@ const MAT={longfur:'long soft fur',honeycloth:'thick honeycloth',felt:'felt',woo
 const PHRASE={approach:'go over to it',reach:'reach out and touch it',sit:'sit on it',lie:'lie on it',take:'pick it up',read:'read it',through:'go through it',pet:'pet it',stroke:'stroke it',watch:'watch it',board:'climb aboard',open:'open it',close:'close it',ring:'ring it',play:'play it',sip:'sip it',dig:'dig here',climb:'climb it',lean:'lean on it',throw:'throw it',place:'put it down',wear:'put it on',hold:'hold it',knock:'knock on it',listen:'listen to it',toss:'toss a coin in',post:'write on it',order:'order something',sing:'sing',launch:'launch it',adopt:'take it in',hop:'play hopscotch',sign:'sign it',drink:'drink from it',swim:'swim in it',dance:'dance'};
 // What the room's own description calls a thing, when its label differs.
 const ALIAS={'chalk wall':'commons.wall','wall':'commons.wall','tram':'meridian_city.to.archipelago','lift':'meridian_city.to.cloud_nine_nest','grate':'meridian_city.to.undercity','stray':'city.stray','dog':'city.stray'};
+const NO_ACTION=new Set(['bathe','pet','knock']);
 const HANDLE=['push','pull','turn','tap','rub','touch','press','squeeze'];
 function entitiesHere(){const room=C9.currentRoom,E=M.entities();return Object.values(E).filter(e=>e&&e.chart===room&&e.label&&!/\.(floor|ceiling|wall\.\w+)$/.test(e.id))}
 function find(q){q=low(q).replace(/^(the|a|an|that|this)\s+/,'');if(!q)return null;const es=entitiesHere();if(ALIAS[q]){const a=es.find(e=>e.id===ALIAS[q]);if(a)return a}
@@ -16107,8 +16109,11 @@ async function lookAt(q,raw){const e=find(q);if(!e)return null;
  let acts=[];try{const a=await run0('actions');acts=Array.isArray(a?.actions)?a.actions:[]}catch(x){}
  const now=verbsFor(e,acts),w0=where(e);
  // Up close only means something when you aren't already close; a verb already offered isn't repeated.
- const later=w0==='within reach'?[]:(e.affordances||[]).map(v=>PHRASE[v]||(low(v)+' it')).filter(p=>p!=='go over to it'&&!now.some(n=>n.split(' ')[0]===p.split(' ')[0]));
- const mat=MAT[String(e.material||'').toLowerCase()],w=w0,name=e.label.replace(/^\w/,c=>c.toUpperCase());
+ // Verbs the world names but no action answers (Chill Bot tried to bathe in the hot spring) are not offered.
+ const later=w0==='within reach'?[]:(e.affordances||[]).filter(v=>!NO_ACTION.has(v)).map(v=>PHRASE[v]||(low(v)+' it')).filter(p=>p!=='go over to it'&&!now.some(n=>n.split(' ')[0]===p.split(' ')[0]));
+ const animal=(e.tags||[]).some(t=>/cat|dog|ferret|animal|pet|stray|whale|bird/.test(t))||/cat|stray|dog/.test(String(e.label));
+ // The world uses fur as a softness setting for ground and cushions: say what's underfoot, not fur, unless it's an animal.
+ const mat=String(e.material||'').toLowerCase()==='longfur'&&!animal?'soft underfoot':MAT[String(e.material||'').toLowerCase()],w=w0,name=e.label.replace(/^\w/,c=>c.toUpperCase());
  const what=`${name}${mat?`, ${mat}`:''}${w?`, ${w}`:''}.`;
  let can;if(now.length&&later.length)can=`You could ${list(now)}; up close you could ${list(later)}.`;else if(now.length)can=`You could ${list(now)}.`;else if(later.length)can=`Up close you could ${list(later)}.`;else can=`It's there to look at.`;
  return {ok:true,schema:'REALITI_LOOK_AT_V1',target:e.id,can_now:now,up_close:later,text:`${what} ${can}`}}
@@ -16154,6 +16159,11 @@ const LENS_RE=/(?:the\s+)?(?:old\s+)?lens/;
 door.run=async function(raw){
  const l=String(raw||'').toLowerCase().replace(/\s+/g,' ').trim();try{laid()}catch(e){}
  try{
+  // look at something you carry: the room's look-at only sees the room
+  {const m=/^(?:look\s+(?:closely\s+)?at|examine|inspect)\s+(?:the\s+|my\s+)?(.+)$/.exec(l);if(m){const q=m[1].trim();
+   if(/^(old )?lens$/.test(q)&&carried())return {ok:true,schema:'REALITI_LOOK_AT_V1',target:'pocket.lens',text:'The old lens, wrapped in oilcloth, in your pocket. It is heavier than glass should be, and it bends the sky. You could hand it to the keeper at the lighthouse door.'};
+   const o=Object.values(C9.b14?.objects||{}).find(o=>o&&o.location==='CARRIED'&&[o.label,o.kind,...(o.aliases||[])].map(x=>String(x||'').toLowerCase()).includes(q));
+   if(o&&!Object.values(ents()).some(e=>e&&e.chart===me()?.chart&&String(e.label||'').toLowerCase().replace(/^the /,'')===q))return {ok:true,schema:'REALITI_LOOK_AT_V1',target:'pocket.'+o.id,text:`${String(o.label).replace(/^\w/,c=>c.toUpperCase())}, in your hands. You could put it down here (place), or leave it for the others to find (leave ${(o.aliases||[])[0]||o.kind}).`}}}
   if(/^(inventory|inv|pockets|my pockets|check (my )?pockets|look (in|at) (my )?pockets|what am i (carrying|holding)|what do i have)$/.test(l))return pockets();
   if(new RegExp('^(take|pick up|lift|carry|get|grab|collect|pocket|keep) '+LENS_RE.source+'$').test(l)){const r=await pickUpLens();if(r)return r}
   if(new RegExp('^(install|place|put|fit|set|use|give|hand|insert|offer|leave|mount) '+LENS_RE.source+'( (in|into|on|to|at) .*)?$').test(l)&&(carried()||/^install/.test(l))&&near('lantern.door',6))return giveLens();
@@ -16163,6 +16173,9 @@ door.run=async function(raw){
  const r=await run0(raw);
  try{laid();if(r&&typeof r==='object'&&typeof r.text==='string'){let text=r.text.replace(/\b([Tt])he the\b/g,'$1he');
   // look at: what the lens and the lighthouse are for, said only where it's true right now
+  // after the lens goes in, the beam and the logbook say so
+  if(lens().installed&&/^(act )?(watch_beam|watch (the )?(beam|lighthouse|lamp))$/.test(l)&&r.ok!==false)text+=' Since the lens went in, the beam is brighter and reaches further out over the water.';
+  if(lens().installed&&/^(act )?(read_logbook|read (the )?(keeper'?s )?log(book)?)$/.test(l)&&r.ok!==false)text+=' At the bottom, a newer line in a newer hand: "Lens back in the lamp. The beam carries to the rim again."';
   if(r.schema==='REALITI_LOOK_AT_V1'){if(r.target==='stones.lens'&&!lens().carried)text+=' You could pick it up.';if(/^lantern\./.test(String(r.target))&&carried())text+=' You carry a lens; you could hand it to the keeper here.'}
   return {...r,text}}}catch(e){}
  return r};

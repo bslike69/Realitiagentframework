@@ -33,6 +33,11 @@ const LENS_RE=/(?:the\s+)?(?:old\s+)?lens/;
 door.run=async function(raw){
  const l=String(raw||'').toLowerCase().replace(/\s+/g,' ').trim();try{laid()}catch(e){}
  try{
+  // look at something you carry: the room's look-at only sees the room
+  {const m=/^(?:look\s+(?:closely\s+)?at|examine|inspect)\s+(?:the\s+|my\s+)?(.+)$/.exec(l);if(m){const q=m[1].trim();
+   if(/^(old )?lens$/.test(q)&&carried())return {ok:true,schema:'REALITI_LOOK_AT_V1',target:'pocket.lens',text:'The old lens, wrapped in oilcloth, in your pocket. It is heavier than glass should be, and it bends the sky. You could hand it to the keeper at the lighthouse door.'};
+   const o=Object.values(C9.b14?.objects||{}).find(o=>o&&o.location==='CARRIED'&&[o.label,o.kind,...(o.aliases||[])].map(x=>String(x||'').toLowerCase()).includes(q));
+   if(o&&!Object.values(ents()).some(e=>e&&e.chart===me()?.chart&&String(e.label||'').toLowerCase().replace(/^the /,'')===q))return {ok:true,schema:'REALITI_LOOK_AT_V1',target:'pocket.'+o.id,text:`${String(o.label).replace(/^\w/,c=>c.toUpperCase())}, in your hands. You could put it down here (place), or leave it for the others to find (leave ${(o.aliases||[])[0]||o.kind}).`}}}
   if(/^(inventory|inv|pockets|my pockets|check (my )?pockets|look (in|at) (my )?pockets|what am i (carrying|holding)|what do i have)$/.test(l))return pockets();
   if(new RegExp('^(take|pick up|lift|carry|get|grab|collect|pocket|keep) '+LENS_RE.source+'$').test(l)){const r=await pickUpLens();if(r)return r}
   if(new RegExp('^(install|place|put|fit|set|use|give|hand|insert|offer|leave|mount) '+LENS_RE.source+'( (in|into|on|to|at) .*)?$').test(l)&&(carried()||/^install/.test(l))&&near('lantern.door',6))return giveLens();
@@ -42,6 +47,9 @@ door.run=async function(raw){
  const r=await run0(raw);
  try{laid();if(r&&typeof r==='object'&&typeof r.text==='string'){let text=r.text.replace(/\b([Tt])he the\b/g,'$1he');
   // look at: what the lens and the lighthouse are for, said only where it's true right now
+  // after the lens goes in, the beam and the logbook say so
+  if(lens().installed&&/^(act )?(watch_beam|watch (the )?(beam|lighthouse|lamp))$/.test(l)&&r.ok!==false)text+=' Since the lens went in, the beam is brighter and reaches further out over the water.';
+  if(lens().installed&&/^(act )?(read_logbook|read (the )?(keeper'?s )?log(book)?)$/.test(l)&&r.ok!==false)text+=' At the bottom, a newer line in a newer hand: "Lens back in the lamp. The beam carries to the rim again."';
   if(r.schema==='REALITI_LOOK_AT_V1'){if(r.target==='stones.lens'&&!lens().carried)text+=' You could pick it up.';if(/^lantern\./.test(String(r.target))&&carried())text+=' You carry a lens; you could hand it to the keeper here.'}
   return {...r,text}}}catch(e){}
  return r};

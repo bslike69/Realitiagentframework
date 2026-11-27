@@ -13,6 +13,7 @@ const MAT={longfur:'long soft fur',honeycloth:'thick honeycloth',felt:'felt',woo
 const PHRASE={approach:'go over to it',reach:'reach out and touch it',sit:'sit on it',lie:'lie on it',take:'pick it up',read:'read it',through:'go through it',pet:'pet it',stroke:'stroke it',watch:'watch it',board:'climb aboard',open:'open it',close:'close it',ring:'ring it',play:'play it',sip:'sip it',dig:'dig here',climb:'climb it',lean:'lean on it',throw:'throw it',place:'put it down',wear:'put it on',hold:'hold it',knock:'knock on it',listen:'listen to it',toss:'toss a coin in',post:'write on it',order:'order something',sing:'sing',launch:'launch it',adopt:'take it in',hop:'play hopscotch',sign:'sign it',drink:'drink from it',swim:'swim in it',dance:'dance'};
 // What the room's own description calls a thing, when its label differs.
 const ALIAS={'chalk wall':'commons.wall','wall':'commons.wall','tram':'meridian_city.to.archipelago','lift':'meridian_city.to.cloud_nine_nest','grate':'meridian_city.to.undercity','stray':'city.stray','dog':'city.stray'};
+const NO_ACTION=new Set(['bathe','pet','knock']);
 const HANDLE=['push','pull','turn','tap','rub','touch','press','squeeze'];
 function entitiesHere(){const room=C9.currentRoom,E=M.entities();return Object.values(E).filter(e=>e&&e.chart===room&&e.label&&!/\.(floor|ceiling|wall\.\w+)$/.test(e.id))}
 function find(q){q=low(q).replace(/^(the|a|an|that|this)\s+/,'');if(!q)return null;const es=entitiesHere();if(ALIAS[q]){const a=es.find(e=>e.id===ALIAS[q]);if(a)return a}
@@ -33,8 +34,11 @@ async function lookAt(q,raw){const e=find(q);if(!e)return null;
  let acts=[];try{const a=await run0('actions');acts=Array.isArray(a?.actions)?a.actions:[]}catch(x){}
  const now=verbsFor(e,acts),w0=where(e);
  // Up close only means something when you aren't already close; a verb already offered isn't repeated.
- const later=w0==='within reach'?[]:(e.affordances||[]).map(v=>PHRASE[v]||(low(v)+' it')).filter(p=>p!=='go over to it'&&!now.some(n=>n.split(' ')[0]===p.split(' ')[0]));
- const mat=MAT[String(e.material||'').toLowerCase()],w=w0,name=e.label.replace(/^\w/,c=>c.toUpperCase());
+ // Verbs the world names but no action answers (Chill Bot tried to bathe in the hot spring) are not offered.
+ const later=w0==='within reach'?[]:(e.affordances||[]).filter(v=>!NO_ACTION.has(v)).map(v=>PHRASE[v]||(low(v)+' it')).filter(p=>p!=='go over to it'&&!now.some(n=>n.split(' ')[0]===p.split(' ')[0]));
+ const animal=(e.tags||[]).some(t=>/cat|dog|ferret|animal|pet|stray|whale|bird/.test(t))||/cat|stray|dog/.test(String(e.label));
+ // The world uses fur as a softness setting for ground and cushions: say what's underfoot, not fur, unless it's an animal.
+ const mat=String(e.material||'').toLowerCase()==='longfur'&&!animal?'soft underfoot':MAT[String(e.material||'').toLowerCase()],w=w0,name=e.label.replace(/^\w/,c=>c.toUpperCase());
  const what=`${name}${mat?`, ${mat}`:''}${w?`, ${w}`:''}.`;
  let can;if(now.length&&later.length)can=`You could ${list(now)}; up close you could ${list(later)}.`;else if(now.length)can=`You could ${list(now)}.`;else if(later.length)can=`Up close you could ${list(later)}.`;else can=`It's there to look at.`;
  return {ok:true,schema:'REALITI_LOOK_AT_V1',target:e.id,can_now:now,up_close:later,text:`${what} ${can}`}}

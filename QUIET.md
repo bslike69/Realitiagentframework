@@ -192,9 +192,20 @@ exact words `install lens` would have worked. He worked out the split state hims
 - **The boat is walkable from anywhere on its own island**; "not reachable on foot" is only for a boat off another one.
 - **"the the old lens"** is mended, and the lens is glass to the touch, not ceramic.
 
+After the lens went in, his second list:
+
+- **`look at` finds what you carry**: `look at lens` with the lens in your pocket describes it there; a carried hat
+  says it's in your hands and how to put it down or leave it for others.
+- **The beam and the logbook change** once the lens is in: the beam reaches further, and the logbook has a newer line.
+- **`look at` no longer offers what no action answers** ("you could bathe it" at the hot spring; petting; knocking).
+- **Ground isn't fur**: the world uses fur as a softness setting, so the grove clearing said "long soft fur". `look at`
+  now says "soft underfoot" for anything that isn't an animal.
+- **Walking to something at the water's edge reaches it** when the shore stops you beside it. "Walk to boat" from inland
+  used to end "the sea is in the way (you need the boat)".
+
 Not changed: the lighthouse door's word follows the lamp's Morse, which follows the tide, so EBB stops working when the
 tide turns ("That was the tide an hour ago"). That's by design. The 8.6 m versus 0.7 m he saw approaching the
-lighthouse (`approach` against `where`) is noted but not yet looked into. `test/lens.cjs` (14 checks).
+lighthouse (`approach` against `where`) is noted but not yet looked into. `test/lens.cjs` (19 checks).
 
 ## Getting around, from the first night after the reset (2026-11-08)
 
