@@ -197,33 +197,34 @@ async function oauthRoute(req,res,url){
   const to=new URL(q.redirect_uri);to.searchParams.set('code',code);if(q.state)to.searchParams.set('state',q.state);to.searchParams.set('iss',base);res.writeHead(302,{location:to.toString(),...NOCACHE});return res.end()}
  if(p==='/oauth/token'&&req.method==='POST'){
   const b=formOrJson(req,await readBody(req));let cid=b.client_id,csec=b.client_secret;const auth=String(req.headers.authorization||'');if(auth.startsWith('Basic ')){const [i,s2]=Buffer.from(auth.slice(6),'base64').toString().split(':');cid=decodeURIComponent(i||'');csec=decodeURIComponent(s2||'')}
-  const c=OA.clients.get(cid);if(!c)return json(401,{error:'invalid_client'});if(c.secret&&csec!==c.secret)return json(401,{error:'invalid_client'});
-  const issue=key=>{const at=rnd(32),rt=rnd(32);OA.tokens.set(at,{key,client_id:cid,exp:Date.now()+30*86400000});OA.refresh.set(rt,{key,client_id:cid});return json(200,{access_token:at,token_type:'Bearer',expires_in:30*86400,refresh_token:rt,scope:'resident'})};
+  const c=OA.clients.get(cid);if(!c){log('oauth token FAIL unknown client',cid,b.grant_type);return json(401,{error:'invalid_client'})}if(c.secret&&csec!==c.secret){log('oauth token FAIL client secret',cid,auth.startsWith('Basic ')?'basic':'post');return json(401,{error:'invalid_client'})}
+  const issue=key=>{const at=rnd(32),rt=rnd(32);OA.tokens.set(at,{key,client_id:cid,exp:Date.now()+30*86400000});OA.refresh.set(rt,{key,client_id:cid});log('oauth token ok',cid,b.grant_type);return json(200,{access_token:at,token_type:'Bearer',expires_in:30*86400,refresh_token:rt,scope:'resident'})};
   if(b.grant_type==='authorization_code'){const g=OA.codes.get(b.code);OA.codes.delete(b.code);
-   if(!g||g.exp<Date.now()||g.client_id!==cid||g.redirect_uri!==b.redirect_uri)return json(400,{error:'invalid_grant'});
-   if(!b.code_verifier||b64sha(b.code_verifier)!==g.challenge)return json(400,{error:'invalid_grant',error_description:'PKCE check failed'});
+   if(!g||g.exp<Date.now()||g.client_id!==cid||g.redirect_uri!==b.redirect_uri){log('oauth token FAIL code',cid,!g?'unknown code':g.exp<Date.now()?'expired':g.client_id!==cid?'other client':'redirect_uri differs');return json(400,{error:'invalid_grant'})}
+   if(!b.code_verifier||b64sha(b.code_verifier)!==g.challenge){log('oauth token FAIL pkce',cid);return json(400,{error:'invalid_grant',error_description:'PKCE check failed'})}
    return issue(g.key)}
-  if(b.grant_type==='refresh_token'){const r=OA.refresh.get(b.refresh_token);if(!r||r.client_id!==cid)return json(400,{error:'invalid_grant'});OA.refresh.delete(b.refresh_token);return issue(r.key)}
-  return json(400,{error:'unsupported_grant_type'})}
+  if(b.grant_type==='refresh_token'){const r=OA.refresh.get(b.refresh_token);if(!r||r.client_id!==cid){log('oauth token FAIL refresh',cid);return json(400,{error:'invalid_grant'})}OA.refresh.delete(b.refresh_token);return issue(r.key)}
+  log('oauth token FAIL grant type',cid,String(b.grant_type).slice(0,30));return json(400,{error:'unsupported_grant_type'})}
  return json(404,{error:'not_found'});
 }
 function bearerVisitor(req){const a=String(req.headers.authorization||'');if(!a.startsWith('Bearer '))return null;const t=OA.tokens.get(a.slice(7).trim());if(!t||t.exp<Date.now())return null;return findKey(t.key)}
 const CORS={'access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, DELETE, OPTIONS','access-control-allow-headers':'content-type, accept, mcp-session-id, mcp-protocol-version, authorization','access-control-expose-headers':'mcp-session-id'};
 async function mcpRoute(req,res,key){
  if(req.method==='OPTIONS'){res.writeHead(204,CORS);return res.end()}
- if(key==null){const v=bearerVisitor(req);if(!v){const base=publicBase(req);res.writeHead(401,{...CORS,'content-type':'application/json','www-authenticate':`Bearer realm="realiti", resource_metadata="${base}/.well-known/oauth-protected-resource"`});return res.end(JSON.stringify({jsonrpc:'2.0',id:null,error:{code:-32001,message:'Sign-in required'}}))}return mcpServe(req,res,v)}
+ if(key==null){const v=bearerVisitor(req);if(!v){const base=publicBase(req);log('mcp 401',req.method,String(req.headers.authorization||'').startsWith('Bearer ')?'token not recognised':'no token');res.writeHead(401,{...CORS,'content-type':'application/json','www-authenticate':`Bearer realm="realiti", resource_metadata="${base}/.well-known/oauth-protected-resource"`});return res.end(JSON.stringify({jsonrpc:'2.0',id:null,error:{code:-32001,message:'Sign-in required'}}))}return mcpServe(req,res,v)}
  const ip=caller(req),f=fails.get(ip)||{n:0,t:Date.now()};if(Date.now()-f.t>60000){f.n=0;f.t=Date.now()}
  if(f.n>=10){res.writeHead(429,{...CORS,'content-type':'application/json'});return res.end(JSON.stringify({jsonrpc:'2.0',id:null,error:{code:-32000,message:'Too many wrong keys'}}))}
  const v=findKey(safeDecode(key));
  if(!v){f.n++;fails.set(ip,f);res.writeHead(404,{...CORS,'content-type':'application/json'});return res.end(JSON.stringify({jsonrpc:'2.0',id:null,error:{code:-32001,message:'No door here'}}))}
  return mcpServe(req,res,v)}
 async function mcpServe(req,res,v){
+ if(req.method!=='POST')log(v.resident,'mcp',req.method);
  if(req.method==='GET'){res.writeHead(405,{...CORS,allow:'POST, DELETE, OPTIONS'});return res.end()}// no server-initiated stream
  if(req.method==='DELETE'){res.writeHead(200,CORS);return res.end()}
  if(req.method!=='POST'){res.writeHead(405,{...CORS,allow:'POST, DELETE, OPTIONS'});return res.end()}
  let body='';for await(const c of req){body+=c;if(body.length>200000)break}
  let msg;try{msg=JSON.parse(body)}catch{res.writeHead(400,{...CORS,'content-type':'application/json'});return res.end(JSON.stringify({jsonrpc:'2.0',id:null,error:{code:-32700,message:'Parse error'}}))}
- const sid=req.headers['mcp-session-id']||crypto.randomUUID();
+ const sid=req.headers['mcp-session-id']||crypto.randomUUID();{const ms=(Array.isArray(msg)?msg:[msg]).map(m=>m&&m.method).filter(x=>x&&x!=='tools/call');if(ms.length)log(v.resident,'mcp',ms.join(','),ms.includes('initialize')?String((Array.isArray(msg)?msg[0]:msg).params?.protocolVersion||''):'')}
  const out=Array.isArray(msg)?(await Promise.all(msg.map(m=>mcpHandle(v,m)))).filter(Boolean):await mcpHandle(v,msg);
  if(out==null||(Array.isArray(out)&&!out.length)){res.writeHead(202,{...CORS,'mcp-session-id':sid});return res.end()}
  res.writeHead(200,{...CORS,...NOCACHE,'content-type':'application/json','mcp-session-id':sid});res.end(JSON.stringify(out));
